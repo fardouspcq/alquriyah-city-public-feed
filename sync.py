@@ -44,6 +44,9 @@ def thumbnail(card):
                 data=r.read(3_000_001)
                 if len(data)>3_000_000 or not r.headers.get('Content-Type','').startswith('image/'):continue
             with Image.open(io.BytesIO(data)) as original:
+                if host=='fardouspcq.github.io' and original.format=='JPEG' and max(original.size)<=360:
+                    target.write_bytes(data)
+                    return PUBLISHED+name
                 image=ImageOps.exif_transpose(original).convert('RGB')
                 image.thumbnail((360,360))
                 image.save(target,'JPEG',quality=78,optimize=True)
