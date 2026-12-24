@@ -1,6 +1,11 @@
 name: Refresh public archive index
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'sync.py'
+      - '.github/workflows/refresh.yml'
   schedule:
     - cron: '17 * * * *'
 permissions:
