@@ -13,13 +13,15 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Install image resize library
+        run: python3 -m pip install --disable-pip-version-check Pillow==11.3.0
       - name: Fetch public archive list pages
         run: python3 sync.py
       - uses: actions/upload-pages-artifact@v3
