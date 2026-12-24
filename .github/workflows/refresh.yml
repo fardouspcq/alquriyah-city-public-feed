@@ -1,0 +1,30 @@
+name: Refresh public archive index
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: archive-pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Fetch public archive list pages
+        run: python3 sync.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Publish public snapshot
+        id: deployment
+        uses: actions/deploy-pages@v4
