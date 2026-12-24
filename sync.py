@@ -4,7 +4,12 @@ from urllib.request import Request, urlopen
 from urllib.parse import urlparse
 from pathlib import Path
 from datetime import datetime, timezone
-import json,re,time
+import json,re,time,hashlib,io
+from PIL import Image, ImageOps
+Image.MAX_IMAGE_PIXELS=20_000_000
+PUBLISHED='https://fardouspcq.github.io/alquriyah-city-public-feed/'
+PHOTOHOST='kzqctbwzyunseunotrvy.supabase.co'
+PHOTO=re.compile(r'<img\b[^>]*\bsrc="([^"]+)"',re.I|re.S)
 ROOT="https://alqurya.com"
 PAGES={"martyrs":"/martyrs","events":"/events/category/events","battles":"/events/category/battles","demonstrations":"/events/category/demonstrations","history":"/city","media":"/media","services":"/services"}
 LABELS={"doctors":"الأطباء","fuel":"المحروقات","hospitals":"المستشفيات","other":"خدمات أخرى","pharmacies":"الصيدليات","restaurants":"المطاعم","schools":"المدارس","shops":"المحلات","trades":"الحرف والمهن"}
@@ -19,6 +24,34 @@ def fetch(path):
         raw=r.read(3_000_001)
         if len(raw)>3_000_000:raise RuntimeError("Response exceeds limit")
         return raw.decode("utf-8")
+def thumbnail(card):
+    match=PHOTO.search(card)
+    if not match:return None
+    raw=unescape(match[1])
+    u=urlparse(raw)
+    if u.scheme!='https' or u.hostname!=PHOTOHOST or not u.path.startswith('/storage/v1/object/sign/martyr-photos/'):return None
+    if not re.search(r'\.(?:png|jpe?g|webp)$',u.path,re.I):return None
+    # Keep only the thumbnail of a photo already shown on the public listing.
+    # Do not publish temporary signed URLs or tokens.
+    name='thumbs/'+hashlib.sha256(u.path.encode()).hexdigest()[:32]+'.jpg'
+    target=Path('site')/name
+    target.parent.mkdir(exist_ok=True)
+    for url,host in [(PUBLISHED+name,'fardouspcq.github.io'),(raw,PHOTOHOST)]:
+        try:
+            req=Request(url,headers={'User-Agent':'Al-Quriyah City published portrait thumbnail','Accept':'image/*'})
+            with urlopen(req,timeout=8) as r:
+                if r.status!=200 or urlparse(r.geturl()).hostname!=host:continue
+                data=r.read(3_000_001)
+                if len(data)>3_000_000 or not r.headers.get('Content-Type','').startswith('image/'):continue
+            with Image.open(io.BytesIO(data)) as original:
+                image=ImageOps.exif_transpose(original).convert('RGB')
+                image.thumbnail((360,360))
+                image.save(target,'JPEG',quality=78,optimize=True)
+            return PUBLISHED+name
+        except Exception:
+            continue
+    return None
+
 def parse(html,key):
     result=[];seen=set()
     heads=list(HEAD.finditer(html))
@@ -33,7 +66,11 @@ def parse(html,key):
         if len(title)<8:title="عرض المادة الأصلية"
         if key!="martyrs" and RISK.search(title):title="مادة أرشيفية من الموقع"
         seen.add(href)
-        result.append({"title":title[:200],"url":ROOT+href})
+        item={"title":title[:200],"url":ROOT+href}
+        if key=="martyrs":
+            image=thumbnail(a[2])
+            if image:item["image"]=image
+        result.append(item)
     if key=="services":
         for href in sorted(set(re.findall(r'href="(/services/category/[a-z_]+)"',html))):
             slug=href.rsplit("/",1)[-1]
