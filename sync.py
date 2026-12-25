@@ -70,6 +70,13 @@ def parse(html,key):
         if key!="martyrs" and RISK.search(title):title="مادة أرشيفية من الموقع"
         seen.add(href)
         item={"title":title[:200],"url":ROOT+href}
+        # Only safe descriptive text already visible on the public listing; no extra detail requests.
+        snippets=[]
+        for p in re.findall(r"<p\\b[^>]*>(.*?)</p>",a[2],re.S|re.I):
+            value=clean(p)
+            if value and value!=title and not RISK.search(value) and len(value)<=320 and not re.search(r"\\d{3,}|@|https?://",value):
+                snippets.append(value)
+        if snippets:item["detail"]="\n".join(dict.fromkeys(snippets))[:480]
         if key=="martyrs":
             image=thumbnail(a[2])
             if image:item["image"]=image
